@@ -444,7 +444,7 @@ class SnippetDialog(ctk.CTkToplevel):
             return
         paths = self.tk.splitlist(paths)   # robust: handles tuple OR Tcl-string return
         cur = self._images_box.get("1.0", "end").strip()
-        lines = ([cur] if cur else []) + list(paths)
+        lines = list(dict.fromkeys(cur.splitlines() + list(paths)))  # no duplicate paths
         self._images_box.delete("1.0", "end")
         self._images_box.insert("1.0", "\n".join(lines))
 
