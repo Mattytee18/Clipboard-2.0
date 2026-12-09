@@ -302,8 +302,13 @@ def _copy_image_file(paths, root):
         return False
     try:
         if sys.platform == "win32":
+            # Explicit CF_HDROP file-drop list via .NET — reliably carries ALL files,
+            # so one paste attaches every image (Set-Clipboard can drop extras).
             arr = ",".join(_ps_quote(p) for p in paths)
-            ps = "Set-Clipboard -LiteralPath @(%s)" % arr
+            ps = ("Add-Type -AssemblyName System.Windows.Forms;"
+                  "$c = New-Object System.Collections.Specialized.StringCollection;"
+                  "@(%s) | ForEach-Object { [void]$c.Add($_) };"
+                  "[System.Windows.Forms.Clipboard]::SetFileDropList($c)") % arr
             subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps],
                            check=True,
                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
