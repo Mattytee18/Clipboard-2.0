@@ -466,6 +466,7 @@ class SnippetDialog(ctk.CTkToplevel):
                        ("All files", "*.*")])
         if not paths:
             return
+        paths = self.tk.splitlist(paths)   # robust: handles tuple OR Tcl-string return
         cur = self._images_box.get("1.0", "end").strip()
         lines = ([cur] if cur else []) + list(paths)
         self._images_box.delete("1.0", "end")
