@@ -218,6 +218,7 @@ def _cleanup_categories(categories, items):
 
 # ── Modern UI (CustomTkinter) ──────────────────────────────────────────────────
 import customtkinter as ctk
+import updater
 
 # Palette — every colour is a (light, dark) pair that auto-switches with the
 # active appearance mode, so the theme toggle is essentially free.
@@ -576,6 +577,7 @@ class ClipboardManager:
         self._build_ui()
         self._refresh_cat_list()
         self._refresh_list()
+        self.updater = updater.Updater(self, globals(), save_settings)
 
     # ── Layout ──────────────────────────────────────────────────────────────────
 
@@ -586,6 +588,7 @@ class ClipboardManager:
         # Header
         header = ctk.CTkFrame(main, fg_color="transparent")
         header.pack(fill="x", pady=(0, 16))
+        self.header = header             # the updater puts its button here
         ctk.CTkLabel(header, text="📋", font=ctk.CTkFont(size=22)).pack(side="left")
         ctk.CTkLabel(header, text="Clipboard Manager", font=self.f_title,
                      text_color=COL_TEXT).pack(side="left", padx=(8, 0))
@@ -1694,6 +1697,9 @@ class _ConfirmDialog(ctk.CTkToplevel):
 # ── Entry point ─────────────────────────────────────────────────────────────────
 
 if __name__ == "__main__":
+    if "--smoke-test" in sys.argv:       # GitHub Actions: does the build start?
+        updater.ssl_context()
+        sys.exit(0 if updater.ENABLED else 1)
     ctk.set_appearance_mode("light")
     ctk.set_default_color_theme("blue")
     root = ctk.CTk()
