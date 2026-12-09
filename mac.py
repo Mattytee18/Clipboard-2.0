@@ -407,7 +407,7 @@ class SnippetDialog(ctk.CTkToplevel):
 
         ctk.CTkLabel(wrap, text="SNIPPET TEXT", font=self.app.f_tiny,
                      text_color=COL_FAINT).pack(anchor="w", pady=(0, 4))
-        self._text = ctk.CTkTextbox(wrap, font=self.app.f_mono, corner_radius=10,
+        self._text = ctk.CTkTextbox(wrap, height=80, font=self.app.f_mono, corner_radius=10,  # small start; expand=True grows it, so Save stays visible
                                     border_width=1, fg_color=COL_PANEL,
                                     border_color=COL_BORDER, text_color=COL_TEXT,
                                     wrap="word")
