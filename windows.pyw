@@ -274,6 +274,37 @@ def _copy_to_clipboard(text, root):
 
 # ── Edit / Add dialog ───────────────────────────────────────────────────────────
 
+def _ps_quote(s):
+    return "'" + s.replace("'", "''") + "'"
+
+
+def _as_quote(s):
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _copy_image_file(path, root):
+    """Put an image on the clipboard so a paste attaches it (Windows / macOS)."""
+    import subprocess, os
+    try:
+        if sys.platform == "win32":
+            ps = "Set-Clipboard -LiteralPath %s" % _ps_quote(path)
+            subprocess.run(["powershell", "-NoProfile", "-STA", "-Command", ps],
+                           check=True,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            return True
+        if sys.platform == "darwin":
+            ext = os.path.splitext(path)[1].lower()
+            typ = ("JPEG picture" if ext in (".jpg", ".jpeg")
+                   else "GIF picture" if ext == ".gif" else "«class PNGf»")
+            script = "set the clipboard to (read (POSIX file %s) as %s)" % (
+                _as_quote(path), typ)
+            subprocess.run(["osascript", "-e", script], check=True)
+            return True
+    except Exception:
+        pass
+    return False
+
+
 class SnippetDialog(ctk.CTkToplevel):
     """Modal add/edit dialog. Result in .result = {"label", "text"} or None."""
 
@@ -283,8 +314,8 @@ class SnippetDialog(ctk.CTkToplevel):
         self.result = None
         self.title(title)
         self.configure(fg_color=COL_BG)
-        self.geometry("520x460")
-        self.minsize(440, 380)
+        self.geometry("540x560")
+        self.minsize(460, 480)
         self.transient(parent)
         self._build(item or {}, title)
         self.after(60, self._grab)
@@ -324,6 +355,26 @@ class SnippetDialog(ctk.CTkToplevel):
         if item.get("text"):
             self._text.insert("1.0", item["text"])
 
+        ctk.CTkLabel(wrap, text="IMAGE  (OPTIONAL)", font=self.app.f_tiny,
+                     text_color=COL_FAINT).pack(anchor="w", pady=(0, 4))
+        self._image_var = ctk.StringVar(value=item.get("image", "") or "")
+        img_row = ctk.CTkFrame(wrap, fg_color="transparent")
+        img_row.pack(fill="x", pady=(0, 16))
+        ctk.CTkEntry(img_row, textvariable=self._image_var, font=self.app.f_sm,
+                     height=38, corner_radius=10, border_width=1,
+                     fg_color=COL_PANEL, border_color=COL_BORDER, text_color=COL_TEXT,
+                     placeholder_text="Path to an image file (optional)"
+                     ).pack(side="left", fill="x", expand=True)
+        ctk.CTkButton(img_row, text="Browse…", command=self._browse_image,
+                      font=self.app.f_sm, width=84, height=38, corner_radius=10,
+                      fg_color=COL_PANEL2, hover_color=COL_BORDER, text_color=COL_TEXT
+                      ).pack(side="left", padx=(8, 0))
+        ctk.CTkButton(img_row, text="✕", command=lambda: self._image_var.set(""),
+                      font=self.app.f_sm, width=38, height=38, corner_radius=10,
+                      fg_color="transparent", hover_color=COL_DANGER_SOFT,
+                      text_color=COL_DANGER, border_width=1, border_color=COL_BORDER
+                      ).pack(side="left", padx=(6, 0))
+
         btns = ctk.CTkFrame(wrap, fg_color="transparent")
         btns.pack(fill="x")
         ctk.CTkButton(btns, text="Save", command=self._save, font=self.app.f_ui_b,
@@ -340,8 +391,18 @@ class SnippetDialog(ctk.CTkToplevel):
         if not text:
             self.app._flash("Please enter some text first")
             return
-        self.result = {"label": self._label_var.get().strip(), "text": text}
+        self.result = {"label": self._label_var.get().strip(), "text": text,
+                       "image": self._image_var.get().strip()}
         self.destroy()
+
+    def _browse_image(self):
+        from tkinter import filedialog
+        p = filedialog.askopenfilename(
+            parent=self, title="Choose an image",
+            filetypes=[("Images", "*.png *.jpg *.jpeg *.gif *.bmp *.webp"),
+                       ("All files", "*.*")])
+        if p:
+            self._image_var.set(p)
 
 
 # ── Delete-choice dialog ────────────────────────────────────────────────────────
@@ -627,7 +688,11 @@ class ClipboardManager:
         self._preview_lbl = ctk.CTkLabel(prev, textvariable=self.preview_var,
                                          font=self.f_sm, text_color=COL_MUTED,
                                          wraplength=460, justify="left", anchor="w")
-        self._preview_lbl.pack(fill="x", padx=14, pady=12)
+        self._preview_lbl.pack(fill="x", padx=14, pady=(12, 0))
+        self._img_hint = ctk.CTkLabel(prev, text="", font=self.f_sm,
+                                      text_color=COL_ACCENT, anchor="w", cursor="hand2")
+        self._img_hint.pack(fill="x", padx=14, pady=(2, 12))
+        self._img_hint.bind("<Button-1>", lambda e: self._open_image())
 
         # Actions
         arow = ctk.CTkFrame(right, fg_color="transparent")
@@ -636,6 +701,10 @@ class ClipboardManager:
                       font=self.f_ui_b, height=40, width=120, corner_radius=10,
                       fg_color=COL_ACCENT, hover_color=COL_ACCENT_HOV,
                       text_color="#FFFFFF").pack(side="left")
+        ctk.CTkButton(arow, text="📎  Copy image", command=self._copy_image,
+                      font=self.f_ui, height=40, width=120, corner_radius=10,
+                      fg_color=COL_PANEL2, hover_color=COL_BORDER,
+                      text_color=COL_TEXT).pack(side="left", padx=(8, 0))
         ctk.CTkButton(arow, text="✏  Edit", command=self._edit_selected,
                       font=self.f_ui, height=40, width=90, corner_radius=10,
                       fg_color=COL_PANEL2, hover_color=COL_BORDER,
@@ -953,6 +1022,8 @@ class ClipboardManager:
         else:
             self._sel = None
             self.preview_var.set("Select a snippet to preview it here")
+            if hasattr(self, "_img_hint"):
+                self._img_hint.configure(text="")
 
     def _make_snip_row(self, pos, item):
         d = self.density
@@ -1023,6 +1094,7 @@ class ClipboardManager:
         _, item = self.filtered[pos]
         prev = item["text"][:240].replace("\n", " ")
         self.preview_var.set(prev + ("…" if len(item["text"]) > 240 else ""))
+        self._update_img_hint(item)
 
     # snippet drag / click
     def _snip_press(self, pos):
@@ -1177,6 +1249,57 @@ class ClipboardManager:
             self._select_snip(self._sel)
             self._flash("✓  Snippet updated")
 
+    def _update_img_hint(self, item):
+        if not hasattr(self, "_img_hint"):
+            return
+        import os
+        img = item.get("image", "") if item else ""
+        if img:
+            name = os.path.basename(img)
+            ok = os.path.exists(img)
+            self._img_hint.configure(
+                text="📎  " + name + ("" if ok else "   (file missing)"),
+                text_color=(COL_ACCENT if ok else COL_DANGER))
+        else:
+            self._img_hint.configure(text="")
+
+    def _open_image(self):
+        import os, subprocess
+        if self._sel is None:
+            return
+        _, item = self.filtered[self._sel]
+        img = item.get("image", "")
+        if not img or not os.path.exists(img):
+            self._flash("No image file found")
+            return
+        try:
+            if sys.platform == "win32":
+                os.startfile(img)
+            elif sys.platform == "darwin":
+                subprocess.Popen(["open", img])
+            else:
+                subprocess.Popen(["xdg-open", img])
+        except Exception:
+            self._flash("Couldn't open image")
+
+    def _copy_image(self):
+        import os
+        if self._sel is None:
+            self._flash("Select a snippet first")
+            return
+        _, item = self.filtered[self._sel]
+        img = item.get("image", "")
+        if not img:
+            self._flash("This snippet has no image")
+            return
+        if not os.path.exists(img):
+            self._flash("Image file not found")
+            return
+        if _copy_image_file(img, self.root):
+            self._flash("✓  Image copied — paste to attach")
+        else:
+            self._flash("Couldn't copy the image")
+
     def _copy_selected(self):
         if self._sel is None:
             self._flash("Select a snippet first")
@@ -1241,6 +1364,8 @@ class ClipboardManager:
         m = self._menu()
         m.add_command(label="📋  Copy", command=self._copy_selected)
         m.add_command(label="✏  Edit", command=self._edit_selected)
+        if item.get("image"):
+            m.add_command(label="📎  Copy image", command=self._copy_image)
         m.add_separator()
 
         add_menu = self._menu()
