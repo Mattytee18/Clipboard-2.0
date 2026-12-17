@@ -1,34 +1,44 @@
 name: Build Clipboard Manager
-
+ 
 on:
   push:
     branches: [main]
   workflow_dispatch:
-
+ 
 jobs:
-
+ 
   build-windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
+ 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
+ 
       - name: Install dependencies
-        run: pip install pyinstaller pyperclip customtkinter
-
+        run: pip install pyinstaller pyperclip customtkinter certifi
+ 
       - name: Show repo files
         run: python -c "import os; print(os.listdir('.'))"
-
+ 
+      # The in-app updater compares this number with the latest release.
+      # Don't rename this workflow file: that would restart the count at 1.
+      - name: Stamp build number
+        shell: python
+        run: |
+          import os
+          with open("build_info.py", "w") as f:
+              f.write("BUILD = " + os.environ["GITHUB_RUN_NUMBER"] + "\n")
+ 
       - name: Build
         run: |
           python -c "
           import os, subprocess, sys
           files = os.listdir('.')
           print('All files:', files)
+          assert 'updater.py' in files, 'updater.py not found!'
           assert 'windows.pyw' in files, 'windows.pyw not found!'
           assert 'clipboard_items.json' in files, 'clipboard_items.json not found!'
           assert 'clipboard_categories.json' in files, 'clipboard_categories.json not found!'
@@ -41,6 +51,8 @@ jobs:
               '--clean',
               '--noupx',
               '--hidden-import', 'pyperclip',
+              '--hidden-import', 'build_info',
+              '--collect-all', 'certifi',
               '--collect-all', 'customtkinter',
               '--collect-all', 'darkdetect',
               '--icon', 'icon.ico',
@@ -52,32 +64,48 @@ jobs:
           ])
           sys.exit(result.returncode)
           "
-
+ 
+      - name: Check that the app starts
+        shell: python
+        run: |
+          import subprocess
+          subprocess.run([r"dist/Clipboard Manager.exe", "--smoke-test"], check=True, timeout=120)
+ 
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
           name: Clipboard-Manager-Windows
           path: "dist/Clipboard Manager.exe"
-
+ 
   build-mac:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-
+ 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
+ 
       - name: Install dependencies
-        run: pip3 install pyinstaller pyperclip customtkinter
-
+        run: pip3 install pyinstaller pyperclip customtkinter certifi
+ 
+      # The in-app updater compares this number with the latest release.
+      # Don't rename this workflow file: that would restart the count at 1.
+      - name: Stamp build number
+        shell: python
+        run: |
+          import os
+          with open("build_info.py", "w") as f:
+              f.write("BUILD = " + os.environ["GITHUB_RUN_NUMBER"] + "\n")
+ 
       - name: Build
         run: |
           python3 -c "
           import os, subprocess, sys
           files = os.listdir('.')
           print('All files:', files)
+          assert 'updater.py' in files, 'updater.py not found!'
           assert 'mac.py' in files, 'mac.py not found!'
           assert 'clipboard_items.json' in files, 'clipboard_items.json not found!'
           assert 'clipboard_categories.json' in files, 'clipboard_categories.json not found!'
@@ -90,6 +118,8 @@ jobs:
               '--clean',
               '--noupx',
               '--hidden-import', 'pyperclip',
+              '--hidden-import', 'build_info',
+              '--collect-all', 'certifi',
               '--collect-all', 'customtkinter',
               '--collect-all', 'darkdetect',
               '--icon', 'icon.icns',
@@ -101,19 +131,26 @@ jobs:
           ])
           sys.exit(result.returncode)
           "
-
+ 
+      - name: Check that the app starts
+        shell: python
+        run: |
+          import subprocess
+          subprocess.run([r"dist/Clipboard Manager.app/Contents/MacOS/Clipboard Manager", "--smoke-test"], check=True, timeout=120)
+ 
       - name: Ad-hoc code-sign the app
         run: codesign --force --deep --sign - "dist/Clipboard Manager.app"
 
-      - name: Zip app (ditto preserves the .app bundle & signature)
+      # ditto keeps the links inside the .app intact (plain zip does not)
+      - name: Zip app
         run: cd dist && ditto -c -k --sequesterRsrc --keepParent "Clipboard Manager.app" "Clipboard-Manager-Mac.zip"
-
+ 
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
           name: Clipboard-Manager-Mac
           path: dist/Clipboard-Manager-Mac.zip
-
+ 
   release:
     needs: [build-windows, build-mac]
     runs-on: ubuntu-latest
@@ -121,19 +158,19 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-
+ 
       - name: Download Windows
         uses: actions/download-artifact@v4
         with:
           name: Clipboard-Manager-Windows
           path: release/
-
+ 
       - name: Download Mac
         uses: actions/download-artifact@v4
         with:
           name: Clipboard-Manager-Mac
           path: release/
-
+ 
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
@@ -141,19 +178,17 @@ jobs:
           name: "Clipboard Manager — Build ${{ github.run_number }}"
           body: |
             ## Download
-
+ 
             | Platform | File |
             |----------|------|
             | 🪟 Windows | `Clipboard Manager.exe` — double-click to run |
             | 🍎 Mac | `Clipboard-Manager-Mac.zip` — unzip, drag .app to Applications |
-
+ 
             > **First launch:** Snippets are pre-loaded automatically.
-            > **Mac first open:** If you see "\"Clipboard Manager\" is damaged", it is not —
-            > macOS blocks unsigned apps. Open Terminal and run:
-            > `xattr -cr "/Applications/Clipboard Manager.app"` (adjust the path to where you put it),
-            > then double-click the app.
+            > **Mac:** Right-click the app → Open → Open (bypasses Gatekeeper)
           files: |
             release/Clipboard Manager.exe
             release/Clipboard-Manager-Mac.zip
           draft: false
           prerelease: false
+ 
