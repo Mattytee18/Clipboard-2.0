@@ -18,7 +18,7 @@ jobs:
           python-version: "3.12"
  
       - name: Install dependencies
-        run: pip install pyinstaller pyperclip customtkinter certifi
+        run: pip install pyinstaller pyperclip customtkinter certifi pillow
  
       - name: Show repo files
         run: python -c "import os; print(os.listdir('.'))"
@@ -88,7 +88,7 @@ jobs:
           python-version: "3.12"
  
       - name: Install dependencies
-        run: pip3 install pyinstaller pyperclip customtkinter certifi
+        run: pip3 install pyinstaller pyperclip customtkinter certifi pillow
  
       # The in-app updater compares this number with the latest release.
       # Don't rename this workflow file: that would restart the count at 1.

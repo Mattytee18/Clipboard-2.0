@@ -1,12 +1,11 @@
-#!/usr/bin/env python3
+#!/usr/bin/env pythonw
 """
-Clipboard Manager — Mac version
-Requires: pip3 install customtkinter pyperclip
+Clipboard Manager — text snippets with categories, drag-to-reorder
+Requires: pip install customtkinter pyperclip
 """
 
 import json
 import os
-import sys
 import tkinter as tk
 from tkinter import messagebox, simpledialog
 
@@ -15,66 +14,38 @@ try:
 except ImportError:
     pyperclip = None
 
-import subprocess
+import sys
 
-# _copy_text is set up after the root window exists — see ClipboardManager.__init__
-# We use tkinter's clipboard which handles all Unicode (curly quotes, emojis, etc.)
-_tk_root = None
-
-def _copy_text(text):
-    """Copy text using tkinter's clipboard — handles all Unicode correctly on Mac."""
-    if _tk_root is not None:
-        try:
-            _tk_root.clipboard_clear()
-            _tk_root.clipboard_append(text)
-            _tk_root.update()  # keeps clipboard alive after window closes
-            return
-        except Exception:
-            pass
-    # Fallback: pbcopy with UTF-8
-    try:
-        subprocess.run(["pbcopy"], input=text.encode("utf-8"), check=True,
-                       env={**__import__("os").environ, "LANG": "en_US.UTF-8"})
-    except Exception:
-        if pyperclip:
-            pyperclip.copy(text)
-
-# ── Data location: ~/Library/Application Support/ClipboardManager ──────────────
-_APP_SUPPORT = os.path.join(os.path.expanduser("~"), "Library", "Application Support", "ClipboardManager")
-os.makedirs(_APP_SUPPORT, exist_ok=True)
-DATA_FILE = os.path.join(_APP_SUPPORT, "clipboard_items.json")
-CATS_FILE = os.path.join(_APP_SUPPORT, "clipboard_categories.json")
-
-# ── Bundled default data (copied to user dir on first launch) ───────────────────
+# ── Path setup for PyInstaller --onefile builds ────────────────────────────────
 if getattr(sys, 'frozen', False) and hasattr(sys, '_MEIPASS'):
-    _BUNDLE_DIR = sys._MEIPASS
+    _APP_DIR = os.path.dirname(sys.executable)
 else:
-    _BUNDLE_DIR = os.path.dirname(os.path.abspath(__file__))
+    _APP_DIR = os.path.dirname(os.path.abspath(__file__))
+
+DATA_FILE = os.path.join(_APP_DIR, "clipboard_items.json")
+CATS_FILE = os.path.join(_APP_DIR, "clipboard_categories.json")
+
+# ── Default data embedded directly in script ───────────────────────────────────
+_DEFAULT_ITEMS = '[]'
+_DEFAULT_CATS  = '{}'
 
 def _seed_default_data():
-    """
-    On first launch (or if data files are empty), copy bundled JSON files
-    into Application Support so the user starts with pre-loaded snippets.
-    """
-    import shutil
-    for filename, dest in [("clipboard_items.json", DATA_FILE),
-                            ("clipboard_categories.json", CATS_FILE)]:
-        src = os.path.join(_BUNDLE_DIR, filename)
-        if not os.path.exists(src):
-            continue
-        should_copy = False
+    """Write default data next to the .exe if files are missing or empty."""
+    for content, dest in [(_DEFAULT_ITEMS, DATA_FILE), (_DEFAULT_CATS, CATS_FILE)]:
+        should_write = False
         if not os.path.exists(dest):
-            should_copy = True
+            should_write = True
         else:
             try:
                 with open(dest, "r", encoding="utf-8") as f:
-                    content = f.read().strip()
-                if not content or content in ("[]", "{}"):
-                    should_copy = True
+                    existing = f.read().strip()
+                if not existing or existing in ("[]", "{}"):
+                    should_write = True
             except Exception:
-                should_copy = True
-        if should_copy:
-            shutil.copy(src, dest)
+                should_write = True
+        if should_write:
+            with open(dest, "w", encoding="utf-8") as f:
+                f.write(content)
 
 _seed_default_data()
 
@@ -174,9 +145,6 @@ def save_items(items):
         json.dump(items, f, indent=2, ensure_ascii=False)
 
 
-# ── Categories persistence ──────────────────────────────────────────────────────
-# Format: {"Category Name": ["snippet_id1", "snippet_id2", ...], ...}
-
 def load_categories():
     if os.path.exists(CATS_FILE):
         with open(CATS_FILE, "r", encoding="utf-8") as f:
@@ -187,6 +155,9 @@ def load_categories():
             return {}
     return {}
 
+
+# ── Categories persistence ──────────────────────────────────────────────────────
+# Format: {"Category Name": ["snippet_id1", "snippet_id2", ...], ...}
 
 def save_categories(cats):
     with open(CATS_FILE, "w", encoding="utf-8") as f:
@@ -1711,7 +1682,7 @@ if __name__ == "__main__":
             pass
     if "_copy_text" in globals():          # macOS build: give _copy_text the tk root
         _tk_root = root
-    # Window / dock icon
+    # Window / taskbar icon
     try:
         _ibase = getattr(sys, "_MEIPASS", os.path.dirname(os.path.abspath(__file__)))
         if sys.platform == "win32" and os.path.exists(os.path.join(_ibase, "icon.ico")):
