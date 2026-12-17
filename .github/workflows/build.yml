@@ -52,7 +52,6 @@ jobs:
               '--hidden-import', 'pyperclip',
               '--collect-all', 'customtkinter',
               '--collect-all', 'darkdetect',
-              '--icon', 'icon.png',
               '--add-data', 'icon.ico;.',
               '--add-data', 'icon.png;.',
               '--add-data', 'clipboard_items.json;.',
